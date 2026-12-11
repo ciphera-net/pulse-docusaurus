@@ -1,5 +1,11 @@
 import type { LoadContext, Plugin, HtmlTagObject } from "@docusaurus/types"
-import { buildHeadTags, resolveDomain, type HtmlTagObject as PulseHtmlTag, type PulseOptions } from "./pulse"
+import {
+  buildHeadTags,
+  resolveDomain,
+  resolveServer,
+  type HtmlTagObject as PulseHtmlTag,
+  type PulseOptions,
+} from "./pulse"
 
 export type { PulseOptions }
 export {
@@ -10,6 +16,9 @@ export {
   hostnameFromUrl,
   buildHeadTags,
   resolveDomain,
+  normalizeServer,
+  isValidServer,
+  resolveServer,
 } from "./pulse"
 
 /** Compile-time proof that the tag shape `pulse.ts` builds — which is declared
@@ -43,6 +52,18 @@ export default function pulseAnalytics(
   // Throws on an explicitly supplied domain that cannot be a hostname. A typo
   // there is a silent no-data install, which is worth a build error.
   const { domain, source } = resolveDomain(options, context.siteConfig?.url)
+
+  // Throws on a server that is not an https origin. Falling back to Pulse
+  // Cloud instead would send a self-hosted site's visits to a service its
+  // owner chose not to use.
+  const server = resolveServer(options.server)
+  if (server !== null) {
+    console.info(
+      options.api
+        ? `[pulse-docusaurus] loading the script from ${server} and sending events to ${String(options.api).replace(/\/+$/, "")}`
+        : `[pulse-docusaurus] loading the script from ${server} and sending events to it`,
+    )
+  }
 
   if (source === "browser") {
     console.warn(

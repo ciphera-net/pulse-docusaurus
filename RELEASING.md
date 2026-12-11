@@ -90,6 +90,13 @@ Measured 15-09-2026, Node 24.13.0, 30 assertions, all passing:
 | 3.1.1 | ok¹ | yes |
 | 3.0.1 (earliest 3.x) | ok¹ | yes |
 
+Re-measured 10-12-2026 for 1.2.0 (Node 24.13.0) on 3.10.2 and 3.0.1, **17
+assertions per version, all passing**, with three new cases: an empty `server`
+(its built tag is compared with the no-server case's tag as a string), a
+self-hosted `server` (the tag names the server for `src` and `data-api`, and no
+Pulse Cloud host appears on the page), and a `server` with a path (the build
+fails with the error message).
+
 So `peerDependencies` claims **`^3.0.0`** — the whole 3.x line, measured end to
 end. It does **not** claim `^4.0.0`: Docusaurus 4 exists only as a `canary` tag,
 and a compatibility claim against an unreleased version is exactly the kind of

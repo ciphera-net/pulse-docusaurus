@@ -62,12 +62,40 @@ function needsWebpackPin(version) {
   return major === 3 && minor < 10
 }
 
+// The self-hosted case's tag, attribute order as the plugin emits it, either
+// form of `defer` (see the minifier note above).
+const SELF_HOSTED_TAG =
+  /<script defer(?:="defer")? data-domain="example\.com" data-api="https:\/\/analytics\.example\.com" src="https:\/\/analytics\.example\.com\/script\.js"><\/script>/
+
+/** Every Pulse tag in a built page, verbatim. */
+const pulseTags = (html) => html.match(/<script\b[^>]*\bsrc="https:\/\/[^"]*\/script\.js"[^>]*><\/script>/g) ?? []
+
 const CASES = [
   {
     name: "domain from `url`",
     options: "{}",
     expect: [DEFER("", 'data-domain="example\\.com"')],
     reject: [/script\.interactions\.js/, /data-api/],
+  },
+  {
+    // The bytes must not move when the server is empty: the tag is compared
+    // with the previous case's tag as a string, not just against a pattern.
+    name: "empty self-hosted server",
+    options: `{ server: '' }`,
+    expect: [DEFER("", 'data-domain="example\\.com"')],
+    reject: [/data-api/, /analytics\.example\.com/],
+    sameTagAs: "domain from `url`",
+  },
+  {
+    name: "self-hosted server",
+    options: `{ server: 'https://analytics.example.com/' }`,
+    expect: [SELF_HOSTED_TAG],
+    reject: [/js\.ciphera\.net/, /pulse-api\.ciphera\.net/, /data-api="https:\/\/analytics\.example\.com\/"/],
+  },
+  {
+    name: "self-hosted server with a path fails the build",
+    options: `{ server: 'https://analytics.example.com/pulse' }`,
+    buildError: /is not a valid server address/,
   },
   {
     name: "explicit domain + api, deprecated companion set",
@@ -124,6 +152,7 @@ for (const version of VERSIONS) {
     console.log("  installing…")
     run("npm", ["install", "--silent", "--no-audit", "--no-fund"], root)
 
+    const builtTags = new Map()
     for (const testCase of CASES) {
       writeFileSync(
         join(root, "docusaurus.config.js"),
@@ -139,8 +168,34 @@ for (const version of VERSIONS) {
       rmSync(join(root, "build"), { recursive: true, force: true })
       rmSync(join(root, ".docusaurus"), { recursive: true, force: true })
       console.log(`  building: ${testCase.name}`)
+      if (testCase.buildError) {
+        let failed = null
+        try {
+          run("npx", ["docusaurus", "build"], root)
+        } catch (err) {
+          failed = `${err.stdout ?? ""}${err.stderr ?? ""}`
+        }
+        if (failed !== null && testCase.buildError.test(failed)) {
+          console.log(`    ✅ the build failed with ${testCase.buildError}`)
+        } else {
+          console.log(`    ❌ expected the build to fail with ${testCase.buildError}`)
+          failures++
+        }
+        continue
+      }
       run("npx", ["docusaurus", "build"], root)
       const html = readFileSync(join(root, "build", "index.html"), "utf8")
+      builtTags.set(testCase.name, pulseTags(html))
+      if (testCase.sameTagAs) {
+        const mine = JSON.stringify(builtTags.get(testCase.name))
+        const theirs = JSON.stringify(builtTags.get(testCase.sameTagAs))
+        if (mine === theirs && mine !== "[]") {
+          console.log(`    ✅ the tag is byte for byte the one built for "${testCase.sameTagAs}"`)
+        } else {
+          console.log(`    ❌ the tag differs from "${testCase.sameTagAs}": ${mine} vs ${theirs}`)
+          failures++
+        }
+      }
 
       for (const re of testCase.expect) {
         if (re.test(html)) {

@@ -28,7 +28,7 @@ steps:
       - |
         COUNT=$(node -e "try{const r=require('/tmp/vitest.json');console.log(r.numTotalTests||0)}catch(e){console.log(0)}")
         echo "vitest collected $COUNT test(s)"
-        [ "$COUNT" -ge 31 ] || { echo "REFUSING: expected at least 31 tests, collected $COUNT — the suite shrank or stopped being collected"; exit 1; }
+        [ "$COUNT" -ge 43 ] || { echo "REFUSING: expected at least 43 tests, collected $COUNT — the suite shrank or stopped being collected"; exit 1; }
       - npm run build
       # Packaging guards live in a committed script, not inline here.
       #

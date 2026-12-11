@@ -74,6 +74,34 @@ describe("the plugin factory", () => {
     expect(tags.headTags[0]!.attributes).not.toHaveProperty("data-domain")
   })
 
+  it("loads the script from a self-hosted server and sends events to it", () => {
+    process.env.NODE_ENV = "production"
+    const plugin = pulseAnalytics(ctx("https://example.com"), { server: "https://analytics.example.com/" })
+    const tags = plugin!.injectHtmlTags!({ content: undefined }) as {
+      headTags: { attributes: Record<string, string | boolean> }[]
+    }
+    expect(tags.headTags[0]!.attributes).toEqual({
+      defer: true,
+      "data-domain": "example.com",
+      "data-api": "https://analytics.example.com",
+      src: "https://analytics.example.com/script.js",
+    })
+  })
+
+  it("treats an empty server as Pulse Cloud and changes nothing", () => {
+    process.env.NODE_ENV = "production"
+    const withEmpty = pulseAnalytics(ctx("https://example.com"), { server: "" })
+    const without = pulseAnalytics(ctx("https://example.com"), {})
+    expect(withEmpty!.injectHtmlTags!({ content: undefined })).toEqual(without!.injectHtmlTags!({ content: undefined }))
+  })
+
+  it("fails the site build on a server address it cannot use", () => {
+    process.env.NODE_ENV = "production"
+    expect(() =>
+      pulseAnalytics(ctx("https://example.com"), { server: "https://analytics.example.com/pulse" }),
+    ).toThrow(/not a valid server address/)
+  })
+
   it("builds the tags once, at plugin construction, not per call", () => {
     process.env.NODE_ENV = "production"
     const plugin = pulseAnalytics(ctx("https://example.com"), {})
