@@ -7,6 +7,9 @@ import {
   normalizeDomain,
   resolveDomain,
   SCRIPT_URL,
+  normalizeServer,
+  isValidServer,
+  resolveServer,
   type HtmlTagObject,
 } from "./pulse"
 
@@ -168,5 +171,90 @@ describe("buildHeadTags", () => {
   it("points at js.ciphera.net and nowhere else", () => {
     expect(SCRIPT_URL).toBe("https://js.ciphera.net/script.js")
     expect(COMPANION_URL).toBe("https://js.ciphera.net/script.interactions.js")
+  })
+})
+
+describe("the self-hosted server option", () => {
+  it("normalises case, whitespace and one trailing slash, and nothing else", () => {
+    expect(normalizeServer("  HTTPS://Analytics.Example.com/  ")).toBe("https://analytics.example.com")
+    expect(normalizeServer("https://analytics.example.com//")).toBe("https://analytics.example.com/")
+    expect(normalizeServer("https://analytics.example.com/pulse")).toBe("https://analytics.example.com/pulse")
+  })
+
+  it("accepts an https origin with an optional port", () => {
+    for (const s of ["https://analytics.example.com", "https://pulse.example.co.uk:8443", "https://a.example.com:65535"]) {
+      expect(isValidServer(s), s).toBe(true)
+    }
+  })
+
+  it("refuses anything that is not an https origin", () => {
+    for (const s of [
+      "",
+      "http://analytics.example.com",
+      "analytics.example.com",
+      "https://analytics.example.com/",
+      "https://analytics.example.com/pulse",
+      "https://analytics.example.com?x=1",
+      "https://analytics.example.com#x",
+      "https://user:pass@analytics.example.com",
+      "https://analytics.example.com:0",
+      "https://analytics.example.com:65536",
+      "https://analytics.example.com:0443",
+      "https://localhost",
+      'https://a.com" onload="x',
+      "https://a.com>",
+    ]) {
+      expect(isValidServer(s), JSON.stringify(s)).toBe(false)
+    }
+  })
+
+  it("resolves unset, empty and blank to null, which is Pulse Cloud", () => {
+    for (const s of [undefined, null, "", "   "]) expect(resolveServer(s)).toBeNull()
+    expect(resolveServer("https://analytics.example.com/")).toBe("https://analytics.example.com")
+  })
+
+  it("throws on an address it cannot use, instead of falling back to Pulse Cloud", () => {
+    expect(() => resolveServer("https://analytics.example.com/pulse")).toThrow(/not a valid server address/)
+    expect(() => resolveServer("http://analytics.example.com")).toThrow(/https address with no path/)
+  })
+})
+
+describe("buildHeadTags with and without a self-hosted server", () => {
+  it("is the 1.1.0 tag, byte for byte, when the server is unset or empty", () => {
+    for (const server of [undefined, "", "   "]) {
+      expect(serialize(buildHeadTags("example.com", { server })[0]!)).toBe(
+        '<script defer data-domain="example.com" src="https://js.ciphera.net/script.js"></script>',
+      )
+      expect(serialize(buildHeadTags(null, { server })[0]!)).toBe(
+        '<script defer src="https://js.ciphera.net/script.js"></script>',
+      )
+      expect(serialize(buildHeadTags("example.com", { server, api: "https://proxy.example.com/" })[0]!)).toBe(
+        '<script defer data-domain="example.com" data-api="https://proxy.example.com" src="https://js.ciphera.net/script.js"></script>',
+      )
+    }
+  })
+
+  it("loads the script from the server and sends events to it", () => {
+    const tags = buildHeadTags("example.com", { server: "https://analytics.example.com/" })
+    expect(tags).toHaveLength(1)
+    expect(serialize(tags[0]!)).toBe(
+      '<script defer data-domain="example.com" data-api="https://analytics.example.com" src="https://analytics.example.com/script.js"></script>',
+    )
+  })
+
+  it("lets an api option keep deciding where events go", () => {
+    const tags = buildHeadTags("example.com", {
+      server: "https://analytics.example.com",
+      api: "https://proxy.example.com/",
+    })
+    expect(serialize(tags[0]!)).toBe(
+      '<script defer data-domain="example.com" data-api="https://proxy.example.com" src="https://analytics.example.com/script.js"></script>',
+    )
+  })
+
+  it("refuses to emit a server that is not an https origin", () => {
+    expect(() => buildHeadTags("example.com", { server: 'https://a.com" onload="x' })).toThrow(
+      /not a valid server address/,
+    )
   })
 })

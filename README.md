@@ -42,8 +42,34 @@ The free plan is enough to start.
 | Option | Default | What it does |
 |---|---|---|
 | `domain` | from `url` | The domain your site is registered under in Pulse Analytics. Pass this when `url` is not the domain you track, for example on a preview deployment. |
+| `server` | none | Self-hosted server. Leave this empty to use Pulse Cloud. If you run Pulse Community Edition, enter your server's address, such as https://analytics.example.com. |
 | `api` | none | Route events through your own proxy origin. Enter the origin only (`https://example.com`), without a path, because the tracker appends its own path. |
 | `injectInDev` | `false` | Inject during `docusaurus start` too. It is off by default (see below). |
+
+## Pulse Community Edition
+
+If you run Pulse Community Edition on your own server, set `server` to its
+address:
+
+```js
+plugins: [
+  ['@ciphera-net/pulse-docusaurus', { server: 'https://analytics.example.com' }],
+],
+```
+
+Your built HTML then carries this tag:
+
+```html
+<script defer="defer" data-domain="example.com" data-api="https://analytics.example.com" src="https://analytics.example.com/script.js"></script>
+```
+
+The script loads from your server, and the tracker sends events to it.
+Without `server`, nothing changes and your site uses Pulse Cloud. The address
+must start with `https://` and have no path; a trailing slash is fine. An
+address that does not fit fails the build with an error that says so. If you
+also set `api`, events go to that address instead. A strict
+Content-Security-Policy then needs your server's address in `script-src` and
+`connect-src`, in place of the two Pulse Cloud addresses below.
 
 ## Three things worth knowing
 
